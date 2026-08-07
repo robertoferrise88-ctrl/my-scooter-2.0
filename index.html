@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#000000">
+
+    <title>My Scooter</title>
+
+    <!-- QR-Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #000;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+
+        .app {
+            max-width: 500px;
+            margin: auto;
+            padding: 30px 20px;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin-bottom: 5px;
+        }
+
+        .status {
+            color: #888;
+            margin-bottom: 30px;
+        }
+
+        .speed {
+            font-size: 80px;
+            font-weight: bold;
+        }
+
+        .unit {
+            color: #888;
+            font-size: 20px;
+        }
+
+        .battery {
+            margin: 35px auto;
+            width: 150px;
+            height: 150px;
+            border: 12px solid #333;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            font-weight: bold;
+        }
+
+        .cards {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            flex: 1;
+            background: #151515;
+            padding: 20px;
+            border-radius: 16px;
+        }
+
+        .card-title {
+            color: #888;
+            font-size: 12px;
+        }
+
+        .card-value {
+            font-size: 18px;
+            margin-top: 8px;
+        }
+
+        button {
+            width: 100%;
+            padding: 16px;
+            margin-top: 10px;
+            border: none;
+            border-radius: 15px;
+            font-size: 17px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .connect {
+            background: white;
+            color: black;
+        }
+
+        .qr {
+            background: #222;
+            color: white;
+        }
+
+        .stop {
+            background: #222;
+            color: white;
+        }
+
+        #qr-reader {
+            display: none;
+            margin-top: 20px;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #111;
+        }
+
+        .device {
+            margin-top: 20px;
+            padding: 15px;
+            background: #151515;
+            border-radius: 15px;
+            display: none;
+        }
+
+        .error {
+            color: #ff5555;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        .qr-result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #151515;
+            border-radius: 15px;
+            display: none;
+            word-break: break-all;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <h1>🛴 MY SCOOTER</h1>
+
+    <div class="status" id="status">
+        Nicht verbunden
+    </div>
+
+    <div class="speed" id="speed">
+        0.0
+    </div>
+
+    <div class="unit">
+        km/h
+    </div>
+
+    <div class="battery" id="battery">
+        -- %
+    </div>
+
+    <div class="cards">
+
+        <div class="card">
+            <div class="card-title">
+                DISTANZ
+            </div>
+
+            <div class="card-value" id="distance">
+                -- km
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                STATUS
+            </div>
+
+            <div class="card-value" id="online">
+                OFFLINE
+            </div>
+        </div>
+
+    </div>
+
+    <button class="qr" onclick="startQRScanner()">
+        📷 QR-Code scannen
+    </button>
+
+    <div id="qr-reader"></div>
+
+    <div class="qr-result" id="qrResult">
+        <b>Gescannte Scooter-ID:</b>
+        <br>
+        <span id="qrText"></span>
+    </div>
+
+    <button class="connect" onclick="connectScooter()">
+        🔵 Scooter verbinden
+    </button>
+
+    <button class="stop" onclick="disconnectScooter()">
+        ⏹ Trennen
+    </button>
+
+    <div class="device" id="deviceBox">
+        <div id="deviceName">
+            Gerät
+        </div>
+    </div>
+
+    <div class="error" id="error"></div>
+
+</div>
+
+<script>
+
+let bluetoothDevice = null;
+let qrScanner = null;
+let scooterQR = null;
+
+
+/* =========================
+   QR-CODE SCANNEN
+========================= */
+
+function startQRScanner() {
+
+    const reader = document.getElementById("qr-reader");
+
+    reader.style.display = "block";
+
+    if (qrScanner) {
+        return;
+    }
+
+    qrScanner = new Html5Qrcode("qr-reader");
+
+    qrScanner.start(
+        { facingMode: "environment" },
+
+        {
+            fps: 10,
+            qrbox: {
+                width: 250,
+                height: 250
+            }
+        },
+
+        function(decodedText) {
+
+            scooterQR = decodedText;
+
+            document.getElementById("qrText").innerText =
+                decodedText;
+
+            document.getElementById("qrResult").style.display =
+                "block";
+
+            document.getElementById("status").innerText =
+                "🟢 QR-Code erkannt";
+
+            stopQRScanner();
+        },
+
+        function(errorMessage) {
+            // Kein Fehler anzeigen:
+            // wird bei jedem nicht erkannten Bild aufgerufen.
+        }
+    )
+    .catch(function(error) {
+
+        document.getElementById("error").innerText =
+            "Kamera konnte nicht geöffnet werden: " + error;
+
+    });
+}
+
+
+/* =========================
+   QR SCANNER STOPPEN
+========================= */
+
+function stopQRScanner() {
+
+    if (!qrScanner) {
+        return;
+    }
+
+    qrScanner.stop()
+        .then(function() {
+
+            qrScanner.clear();
+
+            qrScanner = null;
+
+            document.getElementById("qr-reader").style.display =
+                "none";
+
+        })
+        .catch(function(error) {
+
+            console.log(error);
+
+        });
+}
+
+
+/* =========================
+   BLUETOOTH
+========================= */
+
+async function connectScooter() {
+
+    document.getElementById("error").innerText = "";
+
+    if (!navigator.bluetooth) {
+
+        document.getElementById("status").innerText =
+            "❌ Bluetooth nicht unterstützt";
+
+        document.getElementById("online").innerText =
+            "NICHT VERFÜGBAR";
+
+        document.getElementById("error").innerText =
+            "Dieser Browser unterstützt Web Bluetooth nicht.";
+
+        return;
+    }
+
+    try {
+
+        document.getElementById("status").innerText =
+            "🔵 Suche nach Bluetooth-Geräten...";
+
+        document.getElementById("online").innerText =
+            "SUCHE";
+
+
+        /*
+         * Noch keine automatische Zuordnung:
+         * Wir wählen zunächst ein BLE-Gerät aus.
+         *
+         * Der QR-Code wird dabei gespeichert.
+         */
+
+        bluetoothDevice =
+            await navigator.bluetooth.requestDevice({
+
+                acceptAllDevices: true
+
+            });
+
+
+        const name =
+            bluetoothDevice.name || "Unbekanntes Gerät";
+
+
+        document.getElementById("status").innerText =
+            "🟢 Gerät gefunden";
+
+        document.getElementById("online").innerText =
+            "GEFUNDEN";
+
+        document.getElementById("deviceName").innerText =
+            "🛴 " + name;
+
+        document.getElementById("deviceBox").style.display =
+            "block";
+
+
+        console.log("Bluetooth-Gerät:", bluetoothDevice);
+
+        console.log("QR-Code:", scooterQR);
+
+    }
+
+    catch (error) {
+
+        console.log(error);
+
+        document.getElementById("status").innerText =
+            "❌ Verbindung abgebrochen";
+
+        document.getElementById("online").innerText =
+            "OFFLINE";
+
+        document.getElementById("error").innerText =
+            error.message ||
+            "Bluetooth-Verbindung fehlgeschlagen.";
+    }
+}
+
+
+/* =========================
+   TRENNEN
+========================= */
+
+function disconnectScooter() {
+
+    if (bluetoothDevice) {
+
+        bluetoothDevice = null;
+    }
+
+    document.getElementById("status").innerText =
+        "Nicht verbunden";
+
+    document.getElementById("online").innerText =
+        "OFFLINE";
+
+    document.getElementById("deviceBox").style.display =
+        "none";
+
+    document.getElementById("error").innerText =
+        "";
+
+    document.getElementById("battery").innerText =
+        "-- %";
+
+    document.getElementById("speed").innerText =
+        "0.0";
+
+    document.getElementById("distance").innerText =
+        "-- km";
+}
+
+</script>
+
+</body>
+</html>
